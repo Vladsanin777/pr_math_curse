@@ -1,5 +1,5 @@
 mod library;
-use library::{ Scanner, Array, NaturalTwoWayMergeSortExt };
+use library::{ Scanner, Array, MergeSortExt };
 use std::process::ExitCode;
 
 
@@ -10,7 +10,7 @@ fn main() -> ExitCode {
 
     array.input(&mut scan);
 
-    array.natural_two_way_merge_sort();
+    array.merge_sort();
 
     println!("{:#?}", array);
 
