@@ -1,38 +1,146 @@
-use std::io;
+use std::fmt::Display;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, BufWriter, Read, StdinLock, StdoutLock, Write};
+use std::path::Path;
 use std::str::FromStr;
 
-
-pub struct Scanner {
-    buffer: Vec<String>,
+pub struct Scanner<R> {
+    reader: R,
+    buf: Vec<u8>,
 }
 
-impl Scanner {
-    pub fn new() -> Self {
-        Self { buffer: Vec::new() }
+impl<R: BufRead> Scanner<R> {
+    pub fn new(reader: R) -> Self {
+        Self {
+            reader,
+            buf: Vec::new(),
+        }
     }
 
     pub fn next<T: FromStr>(&mut self) -> T {
+        self.buf.clear();
         loop {
-            if let Some(token) = self.buffer.pop() {
-                break token.parse().ok().expect("parsing error");
+            let available = self.reader.fill_buf().expect("read error");
+            if available.is_empty() {
+                if self.buf.is_empty() {
+                    panic!("Unexpected EOF");
+                }
+                break;
             }
 
-            let mut input = String::new();
-
-            let bytes = io::stdin()
-                .read_line(&mut input)
-                .expect("read error");
-
-            if bytes == 0 {
-                panic!("Unexpected EOF");
+            if self.buf.is_empty() {
+                if let Some(pos) = available.iter().position(|b| !b.is_ascii_whitespace()) {
+                    self.reader.consume(pos);
+                    continue;
+                } else {
+                    let len = available.len();
+                    self.reader.consume(len);
+                    continue;
+                }
             }
 
-            self.buffer = input
-                .split_whitespace()
-                .rev()
-                .map(String::from)
-                .collect();
+            if let Some(pos) = available.iter().position(|b| b.is_ascii_whitespace()) {
+                self.buf.extend_from_slice(&available[..pos]);
+                self.reader.consume(pos + 1);
+                break;
+            } else {
+                let len = available.len();
+                self.buf.extend_from_slice(available);
+                self.reader.consume(len);
+            }
         }
+
+        let token = std::str::from_utf8(&self.buf).expect("Invalid UTF-8");
+        token.parse().ok().expect("parsing error")
+    }
+
+    pub fn empty(&mut self) -> io::Result<bool> {
+        loop {
+            let available = self.reader.fill_buf()?;
+            if available.is_empty() {
+                break Ok(true);
+            }
+
+            if let Some(pos) = available.iter().position(|b| !b.is_ascii_whitespace()) {
+                self.reader.consume(pos);
+                break Ok(false);
+            } else {
+                let len = available.len();
+                self.reader.consume(len);
+            }
+        }
+    }
+
+    pub fn read_bytes(&mut self, dst: &mut [u8]) -> io::Result<()> {
+        self.reader.read_exact(dst)
+    }
+
+    pub fn read<T>(&mut self) -> io::Result<T> {
+        let mut b = [0u8; 1];
+        self.reader.read_exact(&mut b)?;
+        Ok(b[0])
+    }
+}
+
+impl Scanner<BufReader<File>> {
+    pub fn from_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
+        Ok(Self::new(BufReader::new(File::open(path)?)))
+    }
+}
+
+impl Scanner<StdinLock<'static>> {
+    pub fn from_stdin() -> Self {
+        Self::new(io::stdin().lock())
+    }
+}
+
+pub struct Printer<W: Write> {
+    writer: BufWriter<W>,
+}
+
+impl<W: Write> Printer<W> {
+    pub fn new(writer: W) -> Self {
+        Self {
+            writer: BufWriter::new(writer),
+        }
+    }
+
+    pub fn print<T: Display>(&mut self, val: T) {
+        write!(self.writer, "{}", val).expect("write error");
+    }
+
+    pub fn println<T: Display>(&mut self, val: T) {
+        writeln!(self.writer, "{}", val).expect("write error");
+    }
+
+    pub fn write_bytes(&mut self, src: &[u8]) -> io::Result<()> {
+        self.writer.write_all(src)
+    }
+
+    pub fn write<T>(&mut self, val: T) -> io::Result<()> {
+        self.writer.write_all(&[val])
+    }
+
+    pub fn flush(&mut self) {
+        self.writer.flush().expect("flush error");
+    }
+}
+
+impl<W: Write> Drop for Printer<W> {
+    fn drop(&mut self) {
+        let _ = self.writer.flush();
+    }
+}
+
+impl Printer<File> {
+    pub fn to_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
+        Ok(Self::new(File::create(path)?))
+    }
+}
+
+impl Printer<StdoutLock<'static>> {
+    pub fn to_stdout() -> Self {
+        Self::new(io::stdout().lock())
     }
 }
 
@@ -186,24 +294,55 @@ where
 }
 
 trait MergeSortInternal {
+    fn merge_sort_start(
+        &self,
+        out: &mut File,
+    );
+
+    fn merge_sort_finish(
+        &mut self,
+        out: &File,
+    );
+
     fn merge_sort_split(
         &mut self,
-        array: VecDeque<T>,
+        other: &mut File,
     );
 
     fn merge_sort_join(
         &mut self,
-        array: VecDeque<T>,
+        other: &mut File,
     );
 }
 
-impl<T> MergeSortInternal<T> for Vec<T>
-where
-    T: PartialOrd,
-{
+impl MergeSortInternal {
+    fn merge_sort_start(
+        &self,
+        output: &mut File,
+    ) {
+        let scanner = Scanner::new(self);
+        let printer = Printer::new(output);
+
+        while !scanner.empty() {
+            printer.write<i32>(scanner.next());
+        }
+    }
+
+    fn merge_sort_finish(
+        &mut self,
+        input: &File,
+    ) {
+        let scanner = Scanner::new(input);
+        let printer = Printer::new(input);
+
+        while !scanner.empty() {
+            printer.write<i32>(scanner.next());
+        }
+    }
+
     fn merge_sort_split(
         &mut self,
-        array: &mut VecDeque<T>,
+        other: &mut File,
     ) {
         let begin: usize = 0;
         let current: usize = 1;
@@ -224,45 +363,57 @@ where
         }
     }
 
-    fn merge_sort_split(
-        &mut self,
-        array: &mut VecDeque<T>,
-    ) {
-        let current: usize = 0;
+    fn merge_sort_split<T>(
+        &self,
+        file_b: &mut File,
+        file_c: &mut File,
+    ) -> bool {
+        let scanner: Scanner<File> = Scanner::new(self);
+        let printer_b: Scanner<File> = Printer::new(file_b);
+        let printer_c: Scanner<File> = Printer::new(file_c);
+        let printer: Printer<File> = printer_b;
+        let preview_value: T = scanner.next();
 
-        while (current < self.len()) {
-            if self[current] > array[0] {
-                self.insert(current, array.remove(0);
+        while !scanner.empty() {
+            let current_value: T = scanner.next();
 
-                current += 1;
+            if (old_value > current_value) {
+                printer = printer == printer_b ? printer_c : printer_b;
             }
-            current += 1;
+
+            printer.write(current_value);
+            preview_value = current_value;
         }
     }
 }
 
 pub trait MergeSortExt {
     fn merge_sort(
-        &mut self,
+        &self,
+        file_a: &mut File,
+        file_b: &mut File,
+        file_c: &mut File,
+        output: &mut File,
     );
 }
 
-impl<T> MergeSortExt<T> for Vec<T>
+impl<T> MergeSortExt<T> for File
 where
     T: PartialOrd,
 {
     fn merge_sort(
-        &mut self,
+        &self,
+        file_a: &mut File,
+        file_b: &mut File,
+        file_c: &mut File,
+        output: &mut File,
     ) {
-        let mut array: VecDeque<T> = VecDeque::new();
+        self.merge_sort_start(file_a);
 
-        self.merge_sort_split(&mut array);
-
-        while (!array.empty()) {
-            println!("{:?}", self);
-            println!("{:?}", array);
-            self.merge_sort_join(&mut array);
-            self.merge_sort_split(&mut array);
+        while file_a.merge_sort_split(&mut file_b, &mut file_c) {
+            file_a.merge_sort_join(file_b, file_c);
         }
+
+        output.merge_sort_start(file_a);
     }
 }
