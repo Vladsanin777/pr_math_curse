@@ -4,4 +4,8 @@ pub mod sort {
 
     pub use bucket::Bucket;
     pub use heap::Heap;
+
+    pub mod file {
+        pub use merge::Merge;
+    }
 }
