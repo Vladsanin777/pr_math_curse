@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::fmt::{ Debug, Display };
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, StdinLock, StdoutLock, Write};
 use std::path::Path;
@@ -71,14 +71,34 @@ impl<R: BufRead> Scanner<R> {
         }
     }
 
-    pub fn read_bytes(&mut self, dst: &mut [u8]) -> io::Result<()> {
-        self.reader.read_exact(dst)
-    }
+    pub fn read<T>(&mut self) -> T
+    where
+        T: FromStr,
+        T::Err: Debug,
+    {
+        self.buf.clear();
+        loop {
+            let available = self.reader.fill_buf().expect("Failed to fill buffer");
+            if available.is_empty() {
+                break;
+            }
 
-    pub fn read<T>(&mut self) -> io::Result<T> {
-        let mut b = [0u8; 1];
-        self.reader.read_exact(&mut b)?;
-        Ok(b[0])
+            if let Some(pos) = available.iter().position(|&b| b.is_ascii_whitespace()) {
+                self.buf.extend_from_slice(&available[..pos]);
+                self.reader.consume(pos + 1);
+
+                if !self.buf.is_empty() {
+                    break;
+                }
+            } else {
+                let len = available.len();
+                self.buf.extend_from_slice(available);
+                self.reader.consume(len);
+            }
+        }
+
+        let token = str::from_utf8(&self.buf).expect("Invalid UTF-8");
+        token.parse::<T>().expect("Failed to parse token")
     }
 }
 
@@ -105,14 +125,13 @@ impl<W: Write> Printer<W> {
         }
     }
 
-    pub fn print<T: Display>(&mut self, val: T) {
-        write!(self.writer, "{}", val).expect("write error");
-    }
-
     pub fn println<T: Display>(&mut self, val: T) {
         writeln!(self.writer, "{}", val).expect("write error");
     }
 
+    pub fn write<T: Serialize>(&mut self, data: &T) {
+        let file = File::create()
+    }
     pub fn write_bytes(&mut self, src: &[u8]) -> io::Result<()> {
         self.writer.write_all(src)
     }
@@ -145,178 +164,46 @@ impl Printer<StdoutLock<'static>> {
 }
 
 pub trait Array {
-    fn input(&mut self, scan: &mut Scanner);
+    fn input<R: BufRead>(&mut self, scan: &mut Scanner<R>);
 }
 
 impl<T> Array for [T]
 where
-    T: PartialOrd + FromStr,
+    T: FromStr,
 {
-    fn input(&mut self, scan: &mut Scanner) {
+    fn input<R>(&mut self, scan: &mut Scanner<R>) {
         for current in 0..self.len() {
             self[current] = scan.next();
         }
     }
 }
 
-trait HeapInternal {
-    fn heapify(&mut self, size: usize, current: usize);
-}
-
-impl<T> HeapInternal for [T]
-where
-    T: PartialOrd + Copy,
-{
-    fn heapify(&mut self, size: usize, current: usize) {
-        let mut largest = current;
-        let left = 2 * current + 1;
-        let right = 2 * current + 2;
-
-        if left < size && self[left] > self[largest] {
-            largest = left;
-        }
-
-        if right < size && self[right] > self[largest] {
-            largest = right;
-        }
-
-        if largest != current {
-            self.swap(current, largest);
-
-            self.heapify(size, largest);
-        }
-    }
-}
-
-pub trait HeapExt {
-    fn heap_sort(&mut self);
-}
-
-impl<T> HeapExt for [T]
-where
-    T: PartialOrd + Copy,
-{
-    fn heap_sort(&mut self) {
-        let size = self.len();
-
-        for current in (0..size / 2).rev() {
-            self.heapify(size, current);
-        }
-
-        for current in (0..size).rev() {
-            self.swap(0, current);
-
-            self.heapify(current, 0);
-        }
-    }
-}
-
-trait BucketInternal {
-    fn intersection_sort(&mut self);
-}
-
-impl<T> BucketInternal for [T]
-where
-    T: PartialOrd + Copy,
-{
-    fn intersection_sort(&mut self) {
-        for current in 1..self.len() {
-            let key = self[current];
-            let mut temp = current;
-
-            while temp > 0 && self[temp - 1] > key {
-                self[temp] = self[temp - 1];
-                temp -= 1;
-            }
-            self[temp] = key;
-        }
-    }
-}
-
-pub trait BucketExt<T> {
-    fn bucket_sort(&mut self);
-}
-
-impl<T> BucketExt<T> for [T]
-where
-    T: PartialOrd + Default + Copy + Debug,
-    f64: From<T>,
-{
-    fn bucket_sort(&mut self) {
-        let size = self.len();
-        if size <= 1 {
-            return;
-        }
-
-        let mut min_val: f64 = self[0].into();
-        let mut max_val: f64 = min_val;
-
-        for &item in self.iter().skip(1) {
-            let val: f64 = item.into();
-            if val < min_val {
-                min_val = val;
-            }
-            if val > max_val {
-                max_val = val;
-            }
-        }
-
-        let range: f64 = max_val - min_val;
-        if range.abs() < 1e-10 {
-            return;
-        }
-
-        let mut bucket: Vec<Vec<T>> = vec![Vec::new(); size];
-
-        for &item in self.iter() {
-            let val: f64 = item.into();
-            let mut bucket_index = (((val - min_val) / range) * size as f64) as usize;
-            if bucket_index >= size {
-                bucket_index = size - 1;
-            }
-            bucket[bucket_index].push(item);
-        }
-
-        for current in 0..size {
-            bucket[current].intersection_sort();
-            println!("{:?}", bucket);
-        }
-
-        let mut index = usize::default();
-
-        for temp1 in 0..size {
-            for temp2 in 0..bucket[temp1].len() {
-                self[index] = bucket[temp1][temp2];
-                index += 1;
-            }
-        }
-    }
-}
-
 trait MergeSortInternal {
-    fn merge_sort_start(
+    fn merge_sort_start<T: PartialOrd>(
         &self,
         out: &mut File,
     );
 
-    fn merge_sort_finish(
+    fn merge_sort_finish<T: PartialOrd>(
         &mut self,
         out: &File,
     );
 
-    fn merge_sort_split(
+    fn merge_sort_join<T: PartialOrd>(
         &mut self,
-        other: &mut File,
+        file_b: &File,
+        file_c: &File,
     );
 
-    fn merge_sort_join(
-        &mut self,
-        other: &mut File,
-    );
+    fn merge_sort_split<T: PartialOrd>(
+        &self,
+        file_b: &mut File,
+        file_c: &mut File,
+    ) -> bool;
 }
 
-impl MergeSortInternal {
-    fn merge_sort_start(
+impl MergeSortInternal for File {
+    fn merge_sort_start<T: PartialOrd>(
         &self,
         output: &mut File,
     ) {
@@ -324,11 +211,11 @@ impl MergeSortInternal {
         let printer = Printer::new(output);
 
         while !scanner.empty() {
-            printer.write<i32>(scanner.next());
+            printer.write::<T>(scanner.next());
         }
     }
 
-    fn merge_sort_finish(
+    fn merge_sort_finish<T: PartialOrd>(
         &mut self,
         input: &File,
     ) {
@@ -336,59 +223,67 @@ impl MergeSortInternal {
         let printer = Printer::new(input);
 
         while !scanner.empty() {
-            printer.write<i32>(scanner.next());
+            printer.write::<T>(scanner.next());
         }
     }
 
-    fn merge_sort_split(
+    fn merge_sort_join<T: PartialOrd>(
         &mut self,
-        other: &mut File,
+        file_b: &File,
+        file_c: &File,
     ) {
-        let begin: usize = 0;
-        let current: usize = 1;
-        while (current < self.len()) {
-            while self[current - 1] < self[current] && current < self.len() {
-                current += 1;
+        let printer: Printer<File> = Printer::new(self);
+        let scanner_b: Scanner<File> = Scanner::new(file_b);
+        let scanner_c: Scanner<File> = Scanner::new(file_c);
+        let mut value_b: T = scanner_b.read();
+        let mut value_c: T = scanner_c.read();
+
+        while !scanner_b.empty() && !scanner_c.empty() {
+            if value_b < value_c {
+                printer.write(value_b);
+                value_b = scanner_b.read();
+            } else {
+                printer.write(value_c);
+                value_c = scanner_c.read();
             }
-
-            begin = current;
-
-            while self[current - 1] < self[current] && current < self.len() {
-                current += 1;
-            }
-
-            array.extend(self.drain(begin..current));
-
-            current = begin;
         }
     }
 
-    fn merge_sort_split<T>(
+    fn merge_sort_split<T: PartialOrd>(
         &self,
         file_b: &mut File,
         file_c: &mut File,
     ) -> bool {
-        let scanner: Scanner<File> = Scanner::new(self);
-        let printer_b: Scanner<File> = Printer::new(file_b);
-        let printer_c: Scanner<File> = Printer::new(file_c);
-        let printer: Printer<File> = printer_b;
-        let preview_value: T = scanner.next();
+        let scanner = Scanner::new(self);
+        let printer_b = Printer::new(file_b);
+        let printer_c = Printer::new(file_c);
+        let printer = printer_b;
+        let preview_value: T = scanner.read();
+        let is_ready = true;
 
         while !scanner.empty() {
-            let current_value: T = scanner.next();
+            let current_value: T = scanner.read();
 
-            if (old_value > current_value) {
-                printer = printer == printer_b ? printer_c : printer_b;
+            if preview_value > current_value {
+                printer = if printer == printer_b {
+                    printer_c
+                } else {
+                    printer_b
+                };
+
+                is_ready = false;
             }
 
             printer.write(current_value);
             preview_value = current_value;
         }
+
+        is_ready
     }
 }
 
 pub trait MergeSortExt {
-    fn merge_sort(
+    fn merge_sort<T: PartialOrd>(
         &self,
         file_a: &mut File,
         file_b: &mut File,
@@ -397,23 +292,21 @@ pub trait MergeSortExt {
     );
 }
 
-impl<T> MergeSortExt<T> for File
-where
-    T: PartialOrd,
+impl MergeSortExt for File
 {
-    fn merge_sort(
+    fn merge_sort<T: PartialOrd>(
         &self,
         file_a: &mut File,
         file_b: &mut File,
         file_c: &mut File,
         output: &mut File,
     ) {
-        self.merge_sort_start(file_a);
+        self.merge_sort_start::<T>(file_a);
 
-        while file_a.merge_sort_split(&mut file_b, &mut file_c) {
-            file_a.merge_sort_join(file_b, file_c);
+        while file_a.merge_sort_split::<T>(&mut file_b, &mut file_c) {
+            file_a.merge_sort_join::<T>(file_b, file_c);
         }
 
-        output.merge_sort_start(file_a);
+        output.merge_sort_finish::<T>(file_a);
     }
 }

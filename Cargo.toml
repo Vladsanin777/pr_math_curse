@@ -1,0 +1,8 @@
+[package]
+name = "pr_math_curse"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+scanner-rust = "3.0.1"
+text_io = "0.1.13"
