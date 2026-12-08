@@ -2,7 +2,7 @@ pub trait Heap {
     fn heap_sort(&mut self);
 }
 
-impl<T> HeapExt for [T]
+impl<T> Heap for [T]
 where
     T: PartialOrd + Copy,
 {

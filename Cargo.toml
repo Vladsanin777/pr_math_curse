@@ -4,5 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+postcard = "1.2.0"
 scanner-rust = "3.0.1"
+serde = "1.0.229"
 text_io = "0.1.13"

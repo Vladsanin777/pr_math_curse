@@ -1,13 +1,22 @@
+use std::fmt::Debug;
+use std::cmp::PartialOrd;
+
+
 pub trait Bucket {
     fn sort(&mut self);
+    fn sort_with_print(&mut self, is_print: bool);
 }
 
-impl<T> BucketExt<T> for [T]
+impl<T> Bucket for [T]
 where
-    T: PartialOrd + Default + Copy + Debug,
+    T: Clone + Debug + PartialOrd,
     f64: From<T>,
 {
-    fn sort(&mut self, is_print: bool = false) {
+    fn sort(&mut self) {
+        self.sort_with_print(false);
+    }
+
+    fn sort_with_print(&mut self, is_print: bool) {
         let size = self.len();
         if size <= 1 {
             return;
@@ -31,7 +40,7 @@ where
             return;
         }
 
-        let mut bucket: Vec<Vec<T>> = vec![Vec::new(); size];
+        let mut buckets: Vec<Vec<T>> = vec![Vec::new(); size];
 
         for &item in self.iter() {
             let val: f64 = item.into();
@@ -39,12 +48,12 @@ where
             if bucket_index >= size {
                 bucket_index = size - 1;
             }
-            bucket[bucket_index].push(item);
+            buckets[bucket_index].push(item);
         }
 
-        if is_print {
-            for current in 0..size {
-                bucket[current].intersection_sort();
+        for bucket in buckets.iter_mut() {
+            bucket.intersection_sort();
+            if is_print {
                 println!("{:?}", bucket);
             }
         }
@@ -52,8 +61,8 @@ where
         let mut index = usize::default();
 
         for temp1 in 0..size {
-            for temp2 in 0..bucket[temp1].len() {
-                self[index] = bucket[temp1][temp2];
+            for temp2 in 0..buckets[temp1].len() {
+                self[index] = buckets[temp1][temp2];
                 index += 1;
             }
         }
@@ -66,7 +75,7 @@ trait BucketInternal {
 
 impl<T> BucketInternal for [T]
 where
-    T: PartialOrd + Copy,
+    T: PartialOrd,
 {
     fn intersection_sort(&mut self) {
         for current in 1..self.len() {

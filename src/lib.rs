@@ -6,6 +6,7 @@ pub mod sort {
     pub use heap::Heap;
 
     pub mod file {
+        pub mod merge;
         pub use merge::Merge;
     }
 }
