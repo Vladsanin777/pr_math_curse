@@ -7,6 +7,5 @@ pub mod sort {
 
     pub mod file {
         pub mod merge;
-        pub use merge::Merge;
     }
 }

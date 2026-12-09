@@ -5,9 +5,9 @@ use pr_math_curse::sort::Heap;
 
 fn main() -> ExitCode {
     let size: usize = read!();
-    let array: Vec<i32> = (0..n).map(|_| read!()).collect();
+    let mut array: Vec<i32> = (0..size).map(|_| read!()).collect();
 
-    array.sort();
+    array.heap_sort();
 
     println!("{:#?}", array);
 

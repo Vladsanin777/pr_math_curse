@@ -4,7 +4,7 @@ pub trait Heap {
 
 impl<T> Heap for [T]
 where
-    T: PartialOrd + Copy,
+    T: PartialOrd,
 {
     fn heap_sort(&mut self) {
         let size = self.len();
@@ -27,7 +27,7 @@ trait HeapInternal {
 
 impl<T> HeapInternal for [T]
 where
-    T: PartialOrd + Copy,
+    T: PartialOrd,
 {
     fn heapify(&mut self, size: usize, current: usize) {
         let mut largest = current;

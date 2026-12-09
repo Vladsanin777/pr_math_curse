@@ -1,195 +1,217 @@
 use std::fs::File;
-use serde::Serialize;
-use std::mem::size_of;
 use std::fmt::Display;
 use std::str::FromStr;
 use std::error::Error;
 use scanner_rust::Scanner;
 use std::marker::PhantomData;
 use std::result::Result as Res;
-use serde::de::DeserializeOwned;
+
+use num_traits::{
+    FromBytes,
+    ToBytes
+};
+
 use std::io::{
-    Write,
-    BufWriter
+    BufReader,
+    BufWriter,
+    ErrorKind,
+    Read,
+    Seek,
+    Write
 };
 
 
 type Result<T> = Res<T, Box<dyn Error>>;
 
-pub trait Sortable
-    : PartialOrd
+pub trait Sortable:
+    PartialOrd
     + Display
-    + FromStr
-    + Copy
     + FromStr<Err: Error + 'static>
-    + Serialize
-    + DeserializeOwned
+    + Copy
+    + Default
+    + FromBytes<Bytes: AsMut<[u8]> + Default>
+    + ToBytes<Bytes: AsRef<[u8]>>
 { }
 
 impl<T> Sortable for T
 where
     T: PartialOrd
-    + Display
-    + FromStr
-    + Copy
-    + FromStr<Err: Error + 'static>
-    + Serialize
-    + DeserializeOwned,
+        + Display
+        + FromStr<Err: Error + 'static>
+        + Copy
+        + Default
+        + FromBytes<Bytes: AsMut<[u8]> + Default>
+        + ToBytes<Bytes: AsRef<[u8]>>
 { }
 
-pub trait Merge {
-    fn sort<T>(
-        &self,
-        file_a: &mut File,
-        file_b: &mut File,
-        file_c: &mut File,
-        output: &mut File,
-    ) -> Result<()>
-    where
-        T: Sortable;
-}
-
-impl Merge for File {
-    fn sort<T>(
-        &self,
-        file_a: &mut File,
-        file_b: &mut File,
-        file_c: &mut File,
-        output: &mut File,
-    ) -> Result<()>
-    where
-        T: Sortable
-    {
-        let mut merger: Merger<T> = Merger::new(
-            self,
-            file_a,
-            file_b,
-            file_c,
-            output
-        );
-
-        merger.run()
-    }
+pub fn merge_sort<T: Sortable>(
+    r#in: &mut File,
+    tmp_a: &mut File,
+    tmp_b: &mut File,
+    tmp_c: &mut File,
+    out: &mut File,
+) -> Result<()> {
+    let mut merger: Merger<T> = Merger::new(r#in, tmp_a, tmp_b, tmp_c, out);
+    merger.run()
 }
 
 struct Merger<'a, T> {
-    input:   &'a File,
-    temp_a:  &'a mut File,
-    temp_b:  &'a mut File,
-    temp_c:  &'a mut File,
-    output:  &'a mut File,
+    r#in: &'a mut File,
+    tmp_a: &'a mut File,
+    tmp_b: &'a mut File,
+    tmp_c: &'a mut File,
+    out: &'a mut File,
     _marker: PhantomData<T>,
 }
 
-impl<'a, T> Merger<'a, T>
-where
-    T: Sortable,
-{
+impl<'a, T: Sortable> Merger<'a, T> {
     fn new(
-        input:  &'a File,
-        temp_a: &'a mut File,
-        temp_b: &'a mut File,
-        temp_c: &'a mut File,
-        output: &'a mut File,
+        r#in: &'a mut File,
+        tmp_a: &'a mut File,
+        tmp_b: &'a mut File,
+        tmp_c: &'a mut File,
+        out: &'a mut File,
     ) -> Self {
         Self {
-            input,
-            temp_a,
-            temp_b,
-            temp_c,
-            output,
+            r#in,
+            tmp_a,
+            tmp_b,
+            tmp_c,
+            out,
             _marker: PhantomData,
         }
     }
 
-    fn run(
-        &mut self,
-    ) -> Result<()> {
+    fn run(&mut self) -> Result<()> {
         self.start()?;
 
-        while self.split()? {
+        while !self.split()? {
             self.join()?;
         }
 
         self.finish()
     }
 
-    fn start(
-        &mut self,
-    ) -> Result<()> {
-        let mut scanner = Scanner::new(self.input);
-        let mut writer  = BufWriter::new(self.temp_a);
+    fn read_val(reader: &mut impl Read) -> Result<Option<T>> {
+        let mut buf = <T as FromBytes>::Bytes::default();
+        match reader.read_exact(buf.as_mut()) {
+            Ok(()) => Ok(Some(T::from_le_bytes(&buf))),
+            Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(None),
+            Err(e) => Err(Box::new(e)),
+        }
+    }
+
+    fn start(&mut self) -> Result<()> {
+        self.r#in.rewind()?;
+        self.tmp_a.set_len(0)?;
+        self.tmp_a.rewind()?;
+
+        let mut scanner = Scanner::new(&mut self.r#in);
+        let mut writer = BufWriter::new(&mut self.tmp_a);
 
         while let Some(token) = scanner.next()? {
             let value: T = token.parse()?;
-            writer.write_all(&value.to_le_bytes())?;
+            writer.write_all(value.to_le_bytes().as_ref())?;
         }
 
+        writer.flush()?;
         Ok(())
     }
 
-    fn finish(
-        &mut self,
-    ) -> Result<()> {
-        let scanner = Scanner::new(self.temp_a);
-        let printer = BufWriter::new(self.output);
+    fn finish(&mut self) -> Result<()> {
+        self.tmp_a.rewind()?;
+        self.out.set_len(0)?;
+        self.out.rewind()?;
 
-        while !scanner.empty() {
-            printer.write::<T>(scanner.next());
-        }
+        let mut scanner = BufReader::new(&mut self.tmp_a);
+        let mut printer = BufWriter::new(&mut self.out);
 
-        Ok(())
-    }
-
-    fn join(
-        &mut self,
-    ) -> Result<()> {
-        let printer = BufWriter::new(self.temp_a);
-        let scanner_b = Scanner::new(self.temp_b);
-        let scanner_c = Scanner::new(self.temp_c);
-        let mut value_b: T = scanner_b.read();
-        let mut value_c: T = scanner_c.read();
-
-        while !scanner_b.empty() && !scanner_c.empty() {
-            if value_b < value_c {
-                printer.write(value_b);
-                value_b = scanner_b.read();
-            } else {
-                printer.write(value_c);
-                value_c = scanner_c.read();
+        if let Some(first) = Self::read_val(&mut scanner)? {
+            write!(printer, "{}", first)?;
+            while let Some(val) = Self::read_val(&mut scanner)? {
+                write!(printer, " {}", val)?;
             }
         }
 
+        printer.flush()?;
         Ok(())
     }
 
-    fn split(
-        &mut self,
-    ) -> Result<bool> {
-        let scanner = Scanner::new(self.temp_a);
-        let printer_b = BufWriter::new(self.temp_b);
-        let printer_c = BufWriter::new(self.temp_c);
-        let mut printer = printer_b;
-        let mut preview_value: T = scanner.read();
-        let is_ready = true;
+    fn split(&mut self) -> Result<bool> {
+        self.tmp_a.rewind()?;
+        self.tmp_b.set_len(0)?;
+        self.tmp_b.rewind()?;
+        self.tmp_c.set_len(0)?;
+        self.tmp_c.rewind()?;
 
-        while !scanner.empty() {
-            let current_value: T = scanner.read();
+        let mut scanner = BufReader::new(&mut self.tmp_a);
+        let mut printer_b = BufWriter::new(&mut self.tmp_b);
+        let mut printer_c = BufWriter::new(&mut self.tmp_c);
 
-            if preview_value > current_value {
-                printer = if printer == printer_b {
-                    printer_c
+        let Some(mut prev_val) = Self::read_val(&mut scanner)? else {
+            return Ok(true); // Файл пуст — сортировка завершена
+        };
+
+        let mut is_ready = true;
+        let mut write_to_b = true;
+        let mut printer = &mut printer_b;
+
+        printer.write_all(prev_val.to_le_bytes().as_ref())?;
+
+        while let Some(val) = Self::read_val(&mut scanner)? {
+            if prev_val > val {
+                write_to_b = !write_to_b;
+                printer = if write_to_b {
+                    &mut printer_b
                 } else {
-                    printer_b
+                    &mut printer_c
                 };
-
                 is_ready = false;
             }
 
-            printer.write(current_value);
-            preview_value = current_value;
+            printer.write_all(val.to_le_bytes().as_ref())?;
+            prev_val = val;
         }
 
+        printer_b.flush()?;
+        printer_c.flush()?;
         Ok(is_ready)
+    }
+
+    fn join(&mut self) -> Result<()> {
+        self.tmp_a.set_len(0)?;
+        self.tmp_a.rewind()?;
+        self.tmp_b.rewind()?;
+        self.tmp_c.rewind()?;
+
+        let mut printer = BufWriter::new(&mut self.tmp_a);
+        let mut scanner_b = BufReader::new(&mut self.tmp_b);
+        let mut scanner_c = BufReader::new(&mut self.tmp_c);
+
+        let mut next_b = Self::read_val(&mut scanner_b)?;
+        let mut next_c = Self::read_val(&mut scanner_c)?;
+
+        while let (Some(val_b), Some(val_c)) = (next_b, next_c) {
+            if val_b <= val_c {
+                printer.write_all(val_b.to_le_bytes().as_ref())?;
+                next_b = Self::read_val(&mut scanner_b)?;
+            } else {
+                printer.write_all(val_c.to_le_bytes().as_ref())?;
+                next_c = Self::read_val(&mut scanner_c)?;
+            }
+        }
+
+        while let Some(val_b) = next_b {
+            printer.write_all(val_b.to_le_bytes().as_ref())?;
+            next_b = Self::read_val(&mut scanner_b)?;
+        }
+
+        while let Some(val_c) = next_c {
+            printer.write_all(val_c.to_le_bytes().as_ref())?;
+            next_c = Self::read_val(&mut scanner_c)?;
+        }
+
+        printer.flush()?;
+        Ok(())
     }
 }
