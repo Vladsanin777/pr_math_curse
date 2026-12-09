@@ -24,7 +24,8 @@ use std::io::{
 type Result<T> = Res<T, Box<dyn Error>>;
 
 pub trait Sortable:
-    PartialOrd
+    Ord
+    + PartialOrd
     + Display
     + FromStr<Err: Error + 'static>
     + Copy
@@ -35,7 +36,8 @@ pub trait Sortable:
 
 impl<T> Sortable for T
 where
-    T: PartialOrd
+    T: Ord
+        + PartialOrd
         + Display
         + FromStr<Err: Error + 'static>
         + Copy
@@ -44,15 +46,47 @@ where
         + ToBytes<Bytes: AsRef<[u8]>>
 { }
 
-pub fn merge_sort<T: Sortable>(
+pub fn merge_sort<T>(
     r#in: &mut File,
     tmp_a: &mut File,
     tmp_b: &mut File,
     tmp_c: &mut File,
     out: &mut File,
-) -> Result<()> {
-    let mut merger: Merger<T> = Merger::new(r#in, tmp_a, tmp_b, tmp_c, out);
-    merger.run()
+) -> Result<()>
+where
+    T: Sortable + std::fmt::Debug,
+{
+    let mut merger: Merger<T> = Merger::new(
+        r#in,
+        tmp_a,
+        tmp_b,
+        tmp_c,
+        out,
+    );
+
+    merger.sort()
+}
+
+pub fn merge_sort_block<T>(
+    r#in: &mut File,
+    tmp_a: &mut File,
+    tmp_b: &mut File,
+    tmp_c: &mut File,
+    out: &mut File,
+    block_size: usize,
+) -> Result<()>
+where
+    T: Sortable + std::fmt::Debug,
+{
+    let mut merger: Merger<T> = Merger::new(
+        r#in,
+        tmp_a,
+        tmp_b,
+        tmp_c,
+        out,
+    );
+
+    merger.sort_block(block_size)
 }
 
 struct Merger<'a, T> {
@@ -61,10 +95,14 @@ struct Merger<'a, T> {
     tmp_b: &'a mut File,
     tmp_c: &'a mut File,
     out: &'a mut File,
+    is_main_a: bool,
     _marker: PhantomData<T>,
 }
 
-impl<'a, T: Sortable> Merger<'a, T> {
+impl<'a, T> Merger<'a, T>
+where
+    T: Sortable + std::fmt::Debug,
+{
     fn new(
         r#in: &'a mut File,
         tmp_a: &'a mut File,
@@ -78,27 +116,116 @@ impl<'a, T: Sortable> Merger<'a, T> {
             tmp_b,
             tmp_c,
             out,
+            is_main_a: true,
             _marker: PhantomData,
         }
     }
 
-    fn run(&mut self) -> Result<()> {
+    fn print_binary_file(
+        file: &mut File,
+    ) -> Result<()> {
+        file.rewind()?;
+
+        let mut reader = BufReader::new(file);
+
+        while let Some(val) = read_val::<T>(&mut reader)? {
+            print!("{} ", val);
+        }
+        println!();
+
+        Ok(())
+    }
+
+    fn sort(&mut self) -> Result<()> {
         self.start()?;
 
         while !self.split()? {
+            println!("After split");
+            Self::print_binary_file(&mut self.tmp_b)?;
+            println!();
+            Self::print_binary_file(&mut self.tmp_c)?;
+            println!();
+
             self.join()?;
+
+            println!("After join");
+            Self::print_binary_file(&mut self.tmp_a)?;
+            println!();
         }
 
         self.finish()
     }
 
-    fn read_val(reader: &mut impl Read) -> Result<Option<T>> {
-        let mut buf = <T as FromBytes>::Bytes::default();
-        match reader.read_exact(buf.as_mut()) {
-            Ok(()) => Ok(Some(T::from_le_bytes(&buf))),
-            Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(None),
-            Err(e) => Err(Box::new(e)),
+    #[allow(unused)]
+    fn set_main_a(&mut self) {
+        self.is_main_a = true;
+    }
+
+    #[allow(unused)]
+    fn set_main_b(&mut self) {
+        self.is_main_a = true;
+    }
+
+    #[allow(unused)]
+    fn set_main_switch(&mut self) {
+        self.is_main_a = !self.is_main_a;
+    }
+
+    #[allow(unused)]
+    fn is_main_a(&mut self) -> bool {
+        self.is_main_a
+    }
+
+    #[allow(unused)]
+    fn is_main_b(&mut self) -> bool {
+        !self.is_main_a
+    }
+
+    fn write_block(&mut self, block: Vec<T>) -> Result<()> {
+        self.tmp_c.set_len(0)?;
+        self.tmp_c.rewind()?;
+
+        let mut printer = BufWriter::new(&mut self.tmp_c);
+
+        for item in block.iter() {
+            printer.write_all(item.to_le_bytes().as_ref())?;
         }
+
+        printer.flush()?;
+
+        Ok(())
+    }
+
+    fn sort_block(&mut self, block_size: usize) -> Result<()> {
+        self.r#in.rewind()?;
+
+        let mut scanner = Scanner::new(self.r#in.try_clone()?);
+
+        while let Some(mut block) = scanner.read_block::<T>(block_size)? {
+            block.sort();
+
+            self.write_block(block)?;
+
+            println!("Scaned blok");
+
+            Self::print_binary_file(&mut self.tmp_c)?;
+            println!();
+
+            self.join()?;
+
+            println!("After join");
+
+            if self.is_main_a() {
+                Self::print_binary_file(&mut self.tmp_a)?;
+            } else {
+                Self::print_binary_file(&mut self.tmp_b)?;
+            }
+
+            println!();
+
+            self.set_main_switch();
+        }
+        self.finish()
     }
 
     fn start(&mut self) -> Result<()> {
@@ -115,26 +242,24 @@ impl<'a, T: Sortable> Merger<'a, T> {
         }
 
         writer.flush()?;
+
         Ok(())
     }
 
     fn finish(&mut self) -> Result<()> {
-        self.tmp_a.rewind()?;
-        self.out.set_len(0)?;
-        self.out.rewind()?;
-
-        let mut scanner = BufReader::new(&mut self.tmp_a);
-        let mut printer = BufWriter::new(&mut self.out);
-
-        if let Some(first) = Self::read_val(&mut scanner)? {
-            write!(printer, "{}", first)?;
-            while let Some(val) = Self::read_val(&mut scanner)? {
-                write!(printer, " {}", val)?;
-            }
+        if !self.is_main_a() {
+            self.finish_a()
+        } else {
+            self.finish_b()
         }
+    }
 
-        printer.flush()?;
-        Ok(())
+    fn finish_a(&mut self) -> Result<()> {
+        self.out.finish::<T>(&mut self.tmp_a)
+    }
+
+    fn finish_b(&mut self) -> Result<()> {
+        self.out.finish::<T>(&mut self.tmp_b)
     }
 
     fn split(&mut self) -> Result<bool> {
@@ -148,8 +273,8 @@ impl<'a, T: Sortable> Merger<'a, T> {
         let mut printer_b = BufWriter::new(&mut self.tmp_b);
         let mut printer_c = BufWriter::new(&mut self.tmp_c);
 
-        let Some(mut prev_val) = Self::read_val(&mut scanner)? else {
-            return Ok(true); // Файл пуст — сортировка завершена
+        let Some(mut prev_val) = read_val::<T>(&mut scanner)? else {
+            return Ok(true);
         };
 
         let mut is_ready = true;
@@ -158,7 +283,7 @@ impl<'a, T: Sortable> Merger<'a, T> {
 
         printer.write_all(prev_val.to_le_bytes().as_ref())?;
 
-        while let Some(val) = Self::read_val(&mut scanner)? {
+        while let Some(val) = read_val(&mut scanner)? {
             if prev_val > val {
                 write_to_b = !write_to_b;
                 printer = if write_to_b {
@@ -175,43 +300,169 @@ impl<'a, T: Sortable> Merger<'a, T> {
 
         printer_b.flush()?;
         printer_c.flush()?;
+
         Ok(is_ready)
     }
 
     fn join(&mut self) -> Result<()> {
-        self.tmp_a.set_len(0)?;
-        self.tmp_a.rewind()?;
-        self.tmp_b.rewind()?;
-        self.tmp_c.rewind()?;
+        if self.is_main_a() {
+            self.join_a()
+        } else {
+            self.join_b()
+        }
+    }
 
-        let mut printer = BufWriter::new(&mut self.tmp_a);
-        let mut scanner_b = BufReader::new(&mut self.tmp_b);
-        let mut scanner_c = BufReader::new(&mut self.tmp_c);
+    fn join_a(&mut self) -> Result<()> {
+        self.tmp_a.join::<T>(&mut self.tmp_b, &mut self.tmp_c)
+    }
 
-        let mut next_b = Self::read_val(&mut scanner_b)?;
-        let mut next_c = Self::read_val(&mut scanner_c)?;
+    fn join_b(&mut self) -> Result<()> {
+        self.tmp_b.join::<T>(&mut self.tmp_a, &mut self.tmp_c)
+    }
+}
 
-        while let (Some(val_b), Some(val_c)) = (next_b, next_c) {
-            if val_b <= val_c {
-                printer.write_all(val_b.to_le_bytes().as_ref())?;
-                next_b = Self::read_val(&mut scanner_b)?;
+trait MergeInternal {
+    fn join<T>(
+        &mut self,
+        tmp_b: &mut File,
+        tmp_c: &mut File,
+    ) -> Result<()>
+    where
+        T: Sortable;
+
+    fn finish<T>(
+        &mut self,
+        tmp: &mut File,
+    ) -> Result<()>
+    where
+        T: Sortable;
+}
+
+impl MergeInternal for File {
+    fn join<T>(
+        &mut self,
+        tmp_a: &mut File,
+        tmp_b: &mut File,
+    ) -> Result<()>
+    where
+        T: Sortable,
+    {
+        self.set_len(0)?;
+        self.rewind()?;
+        tmp_a.rewind()?;
+        tmp_b.rewind()?;
+
+        let mut printer = BufWriter::new(self);
+        let mut scanner_a = BufReader::new(tmp_a);
+        let mut scanner_b = BufReader::new(tmp_b);
+
+        let mut next_a = read_val::<T>(&mut scanner_a)?;
+        let mut next_b = read_val::<T>(&mut scanner_b)?;
+
+        while let (Some(val_a), Some(val_b)) = (next_a, next_b) {
+            if val_a <= val_b {
+                printer.write_all(val_a.to_le_bytes().as_ref())?;
+                next_a = read_val::<T>(&mut scanner_a)?;
             } else {
-                printer.write_all(val_c.to_le_bytes().as_ref())?;
-                next_c = Self::read_val(&mut scanner_c)?;
+                printer.write_all(val_b.to_le_bytes().as_ref())?;
+                next_b = read_val::<T>(&mut scanner_b)?;
             }
+        }
+
+        while let Some(val_a) = next_a {
+            printer.write_all(val_a.to_le_bytes().as_ref())?;
+            next_a = read_val::<T>(&mut scanner_a)?;
         }
 
         while let Some(val_b) = next_b {
             printer.write_all(val_b.to_le_bytes().as_ref())?;
-            next_b = Self::read_val(&mut scanner_b)?;
-        }
-
-        while let Some(val_c) = next_c {
-            printer.write_all(val_c.to_le_bytes().as_ref())?;
-            next_c = Self::read_val(&mut scanner_c)?;
+            next_b = read_val::<T>(&mut scanner_b)?;
         }
 
         printer.flush()?;
+
         Ok(())
+    }
+
+    fn finish<T>(
+        &mut self,
+        tmp: &mut File,
+    ) -> Result<()>
+    where
+        T: Sortable,
+    {
+        tmp.rewind()?;
+        self.set_len(0)?;
+        self.rewind()?;
+
+        let mut printer = BufWriter::new(self);
+        let mut scanner = BufReader::new(tmp);
+
+        if let Some(first) = read_val::<T>(&mut scanner)? {
+            write!(printer, "{}", first)?;
+            while let Some(val) = read_val::<T>(&mut scanner)? {
+                write!(printer, " {}", val)?;
+            }
+        }
+
+        printer.flush()?;
+
+        Ok(())
+    }
+}
+
+trait Block {
+    fn read_block<T>(
+        &mut self,
+        block_size: usize
+    ) -> Result<Option<Vec<T>>>
+    where
+        T: Sortable;
+}
+
+impl<R> Block for Scanner<R>
+where
+    R: Read,
+{
+    fn read_block<T>(
+        &mut self,
+        block_size: usize
+    ) -> Result<Option<Vec<T>>>
+    where
+        T: Sortable,
+    {
+        if block_size <= 0 {
+            return Ok(None);
+        }
+
+        let mut block: Vec<T> = Vec::with_capacity(block_size);
+
+        for _ in 0..block_size {
+            if let Some(token) = self.next()? {
+                block.push(token.parse()?);
+            } else {
+                break;
+            }
+        }
+
+        if block.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(block))
+        }
+    }
+}
+
+fn read_val<T>(
+    reader: &mut impl Read
+) -> Result<Option<T>>
+where
+    T: Sortable,
+{
+    let mut buf = <T as FromBytes>::Bytes::default();
+    match reader.read_exact(buf.as_mut()) {
+        Ok(()) => Ok(Some(T::from_le_bytes(&buf))),
+        Err(e) if e.kind() == ErrorKind::UnexpectedEof => Ok(None),
+        Err(e) => Err(Box::new(e)),
     }
 }

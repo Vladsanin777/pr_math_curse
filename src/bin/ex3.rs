@@ -9,14 +9,12 @@ use std::fs::{
 
 
 fn main() -> ExitCode {
-    let in_path:    String = read!("{}\n");
-    let tmp_a_path: String = read!("{}\n");
-    let tmp_b_path: String = read!("{}\n");
-    let tmp_c_path: String = read!("{}\n");
-    let out_path:   String = read!("{}\n");
+    println!("Input name intry file:");
+
+    let in_path: String = read!("{}\n");
 
     let mut r#in = File::open(in_path)
-        .expect("invalid file in");
+        .expect("invalid intry file");
 
     let mut open = OpenOptions::new();
 
@@ -25,15 +23,33 @@ fn main() -> ExitCode {
         .create(true)
         .truncate(true);
 
-    let mut tmp_a = open.open(tmp_a_path)
-        .expect("invalid file tmp a");
-    let mut tmp_b = open.open(tmp_b_path)
-        .expect("invalid file tmp b");
-    let mut tmp_c = open.open(tmp_c_path)
-        .expect("invalid file tmp c");
+    println!("Input name output file:");
 
-    let mut out   = File::create(out_path)
-        .expect("invalid file out");
+    let out_path: String = read!("{}\n");
+
+    let mut out = File::create(out_path)
+        .expect("invalid open output file");
+
+    println!("Input name frist temprary file:");
+
+    let tmp_a_path: String = read!("{}\n");
+
+    let mut tmp_a = open.open(tmp_a_path)
+        .expect("invalid open first temprary file");
+
+    println!("Input name second temprary file:");
+
+    let tmp_b_path: String = read!("{}\n");
+
+    let mut tmp_b = open.open(tmp_b_path)
+        .expect("invalid open second temprary file");
+
+    println!("Input name third temprary file:");
+
+    let tmp_c_path: String = read!("{}\n");
+
+    let mut tmp_c = open.open(tmp_c_path)
+        .expect("invalid open third temprary file");
 
     merge_sort::<i32>(
         &mut r#in,

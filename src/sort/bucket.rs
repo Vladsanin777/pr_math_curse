@@ -49,15 +49,16 @@ where
                 bucket_index = size - 1;
             }
             buckets[bucket_index].push(item.clone());
-        }
+            for bucket in buckets.iter_mut() {
+                bucket.intersection_sort();
 
-        for bucket in buckets.iter_mut() {
-            bucket.intersection_sort();
-
-            if is_print {
-                println!("{:?}", bucket);
+                if is_print {
+                    print!("{:?}", bucket);
+                }
             }
+            println!();
         }
+
 
         let mut index = usize::default();
 
