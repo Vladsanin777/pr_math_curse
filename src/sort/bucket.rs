@@ -1,94 +1,82 @@
 use std::fmt::Debug;
-use std::cmp::PartialOrd;
+use std::error::Error;
+use std::array::from_fn;
+use std::result::Result;
+
+use std::ops::{
+    BitAnd, Shr
+};
 
 
 pub trait Bucket {
-    fn bucket_sort(&mut self);
-    fn bucket_sort_with_print(&mut self, is_print: bool);
+    fn bucket_sort(
+        &mut self
+    ) -> Result<(), Box<dyn Error>>;
+
+    fn bucket_sort_with_print(
+        &mut self,
+        is_print: bool
+    ) -> Result<(), Box<dyn Error>>;
 }
 
 impl<T> Bucket for [T]
 where
-    T: Copy + Debug + PartialOrd,
-    f64: From<T>,
+    T: Copy
+        + Default
+        + BitAnd<Output = T>
+        + Shr<usize, Output = T>
+        + From<u8>
+        + Debug,
+    usize: TryFrom<T>,
+    <usize as TryFrom<T>>::Error: Error + 'static,
 {
-    fn bucket_sort(&mut self) {
-        self.bucket_sort_with_print(false);
+    fn bucket_sort(
+        &mut self
+    ) -> Result<(), Box<dyn Error>> {
+        self.bucket_sort_with_print(false)
     }
 
-    fn bucket_sort_with_print(&mut self, is_print: bool) {
-        let size = self.len();
-        if size <= 1 {
-            return;
+    fn bucket_sort_with_print(
+        &mut self,
+        is_print: bool
+    ) -> Result<(), Box<dyn Error>>
+    {
+        if self.is_empty() {
+            return Ok(());
         }
 
-        let mut min_val: f64 = self[0].clone().into();
-        let mut max_val: f64 = min_val;
+        let mut buckets: [Vec<T>; 0x10] = from_fn(|_| Vec::new());
+        buckets[0].reserve(self.len());
 
-        for item in self.iter().skip(1) {
-            let val: f64 = item.clone().into();
-            if val < min_val {
-                min_val = val;
-            }
-            if val > max_val {
-                max_val = val;
-            }
+        let mask = T::from(0x0F);
+
+        for &item in self.iter() {
+            let idx = usize::try_from(item & mask)?;
+            buckets[idx].push(item);
         }
 
-        let range: f64 = max_val - min_val;
-        if range.abs() < 1e-10 {
-            return;
-        }
+        let mut cur = 4;
 
-        let mut buckets: Vec<Vec<T>> = vec![Vec::new(); size];
-
-        for item in self.iter() {
-            let val: f64 = item.clone().into();
-            let mut bucket_index = (((val - min_val) / range) * size as f64) as usize;
-            if bucket_index >= size {
-                bucket_index = size - 1;
+        while buckets[0].len() != self.len() {
+            if is_print {
+                println!("{:?}", buckets);
             }
-            buckets[bucket_index].push(item.clone());
+
+            let mut next_buckets: [Vec<T>; 0x10] = std::array::from_fn(|_| Vec::new());
+
             for bucket in buckets.iter_mut() {
-                bucket.intersection_sort();
-
-                if is_print {
-                    print!("{:?}", bucket);
+                for item in bucket.drain(..) {
+                    let idx = usize::try_from((item >> cur) & mask)?;
+                    next_buckets[idx].push(item);
                 }
             }
-            println!();
+
+            buckets = next_buckets;
+            cur += 4;
         }
 
+        self.copy_from_slice(&buckets[0]);
 
-        let mut index = usize::default();
-
-        for temp1 in 0..size {
-            for temp2 in 0..buckets[temp1].len() {
-                self[index] = buckets[temp1][temp2].clone();
-                index += 1;
-            }
-        }
-    }
-}
-
-trait BucketInternal {
-    fn intersection_sort(&mut self);
-}
-
-impl<T> BucketInternal for [T]
-where
-    T: Copy + PartialOrd,
-{
-    fn intersection_sort(&mut self) {
-        for current in 1..self.len() {
-            let key = self[current];
-            let mut temp = current;
-
-            while temp > 0 && self[temp - 1] > key {
-                self[temp] = self[temp - 1];
-                temp -= 1;
-            }
-            self[temp] = key;
-        }
+        Ok(())
     }
 }

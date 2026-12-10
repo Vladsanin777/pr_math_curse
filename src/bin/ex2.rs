@@ -12,9 +12,10 @@ fn main() -> ExitCode {
 
     let mut array: Vec<i32> = (0..size).map(|_| read!()).collect();
 
-    array.bucket_sort_with_print(true);
+    array.bucket_sort_with_print(true)
+        .expect("invalid sort");
 
-    println!("{:#?}", array);
+    println!("{:?}", array);
 
     ExitCode::SUCCESS
 }
