@@ -16,4 +16,7 @@ pub mod search {
 
     pub mod fibonaccian;
     pub use fibonaccian::Fibonaccian;
+
+    pub mod interpolating;
+    pub use interpolating::Interpolating;
 }

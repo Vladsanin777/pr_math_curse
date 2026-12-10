@@ -7,6 +7,7 @@ use std::fs::{
     OpenOptions,
 };
 
+
 fn main() -> ExitCode {
     println!("Input name intry file:");
 

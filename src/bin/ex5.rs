@@ -2,6 +2,7 @@ use text_io::read;
 use std::process::ExitCode;
 use pr_math_curse::search::Binary;
 
+
 fn main() -> ExitCode {
     println!("Input size array:");
 
