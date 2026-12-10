@@ -20,3 +20,6 @@ pub mod search {
     pub mod interpolating;
     pub use interpolating::Interpolating;
 }
+
+pub mod sqrt_decomposition;
+pub use sqrt_decomposition::SqrtDecomposition;
