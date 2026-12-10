@@ -9,3 +9,8 @@ pub mod sort {
         pub mod merge;
     }
 }
+
+pub mod search {
+    pub mod binary;
+    pub use binary::Binary;
+}
