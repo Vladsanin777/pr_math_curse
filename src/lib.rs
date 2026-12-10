@@ -13,4 +13,7 @@ pub mod sort {
 pub mod search {
     pub mod binary;
     pub use binary::Binary;
+
+    pub mod fibonaccian;
+    pub use fibonaccian::Fibonaccian;
 }

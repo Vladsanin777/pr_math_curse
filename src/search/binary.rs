@@ -4,17 +4,21 @@ use std::cmp::{
 };
 
 
-pub trait Binary<T>:
-    PartialEq + PartialOrd
-{
-    fn binary_search2(&self, key: T) -> usize;
+pub trait Binary<T> {
+    fn binary_search2(
+        &self,
+        key: T
+    ) -> usize;
 }
 
 impl<T> Binary<T> for [T]
 where
     T: PartialEq + PartialOrd,
 {
-    fn binary_search2(&self, key: T) -> usize {
+    fn binary_search2(
+        &self,
+        key: T
+    ) -> usize {
         let mut left  = usize::default();
         let mut right = self.len() - 1;
 
