@@ -10,7 +10,7 @@ fn main() -> ExitCode {
 
     println!("Input array:");
 
-    let mut array: Vec<i32> = (0..size).map(|_| read!()).collect();
+    let mut array: Vec<u32> = (0..size).map(|_| read!()).collect();
 
     array.bucket_sort_with_print(true)
         .expect("invalid sort");
