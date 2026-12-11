@@ -23,6 +23,9 @@ pub mod search {
     pub mod str {
         pub mod basic;
         pub use basic::Basic;
+
+        pub mod rabin_karp;
+        pub use rabin_karp::RabinKarp;
     }
 }
 
