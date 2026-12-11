@@ -19,6 +19,11 @@ pub mod search {
 
     pub mod interpolating;
     pub use interpolating::Interpolating;
+
+    pub mod str {
+        pub mod basic;
+        pub use basic::Basic;
+    }
 }
 
 pub mod sqrt_decomposition;
