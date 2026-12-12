@@ -1,4 +1,7 @@
-struct Gorner<T> {
+use ac_library::modint::ModIntBase;
+
+
+pub struct Gorner<T> {
     len: usize,
     root: T,
     last_cof: T,
@@ -6,7 +9,7 @@ struct Gorner<T> {
 
 impl<T> Gorner<T>
 where
-    T: ac_library,
+    T: ModIntBase + Copy,
 {
     pub fn new(
         len: usize,
@@ -15,7 +18,7 @@ where
         Self{
             len: len,
             root: T::new(root),
-            last_cof: T::new(root).pow(len),
+            last_cof: T::new(root).pow((len - 1) as u64),
         }
     }
 
@@ -23,7 +26,7 @@ where
         &self,
         data: &[u8],
     ) -> T {
-        self.hash_index(data, 0);
+        self.hash_index(data, 0)
     }
 
     pub fn hash_index(
@@ -33,9 +36,8 @@ where
     ) -> T {
         let mut res = T::default();
 
-        for cur in idx..(idx+self.len) {
-            let coeff = root.pow(cur - self.len - 1);
-            res += data[cur] * coeff;
+        for &byte in &data[idx..(idx + self.len)] {
+            res = res * self.root + T::new(byte);
         }
 
         res
@@ -47,8 +49,9 @@ where
         idx: usize,
         cur: &mut T,
     ) {
-        let last = self.last_cof * data[idx];
+        let last = self.last_cof * T::new(data[idx] as usize);
+        let next = T::new(data[idx + self.len] as usize);
 
-        cur = (cur - last) * self.root + data[idx + self.len];
+        *cur = (*cur - last) * self.root + next;
     }
 }

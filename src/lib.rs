@@ -29,5 +29,10 @@ pub mod search {
     }
 }
 
+pub mod hash {
+    pub mod gorner;
+    pub use gorner::Gorner;
+}
+
 pub mod sqrt_decomposition;
 pub use sqrt_decomposition::SqrtDecomposition;
