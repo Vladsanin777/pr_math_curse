@@ -35,6 +35,13 @@ pub mod search {
     }
 }
 
+pub mod balance {
+    pub mod str {
+        pub mod bracket;
+        pub use bracket::Bracket;
+    }
+}
+
 pub mod hash {
     pub mod gorner;
     pub use gorner::Gorner;
