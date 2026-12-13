@@ -26,6 +26,9 @@ pub mod search {
 
         pub mod rabin_karp;
         pub use rabin_karp::RabinKarp;
+
+        pub mod kmp;
+        pub use kmp::KMP;
     }
 }
 
