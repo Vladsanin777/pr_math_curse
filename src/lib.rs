@@ -29,6 +29,9 @@ pub mod search {
 
         pub mod kmp;
         pub use kmp::KMP;
+
+        pub mod boyer_moore;
+        pub use boyer_moore::BoyerMoore;
     }
 }
 
