@@ -49,3 +49,8 @@ pub mod hash {
 
 pub mod sqrt_decomposition;
 pub use sqrt_decomposition::SqrtDecomposition;
+
+pub mod graph {
+    pub mod graph;
+    pub use graph::Graph;
+}
