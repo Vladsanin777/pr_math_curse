@@ -17,6 +17,31 @@ impl Graph {
         }
     }
 
+    pub fn new_from_adjacancy(
+        matrix: Vec<Vec<i64>>,
+        is_oriented: bool,
+        is_weighted: bool,
+    ) -> Self {
+        let mut graph = Self::new(
+            matrix.len(),
+            is_oriented,
+            is_weighted,
+        );
+
+        for (vert_a, verts_b) in matrix.iter().enumerate() {
+            for (vert_b, &weight) in verts_b.iter().enumerate() {
+                if weight != 0 {
+                    graph.add_with_weight(vert_a, vert_b, weight);
+                    if !is_oriented {
+                        graph.add_with_weight(vert_b, vert_a, weight);
+                    }
+                }
+            }
+        }
+
+        graph
+    }
+
     pub fn add(
         &mut self,
         vert_a: usize,
@@ -44,8 +69,8 @@ impl Graph {
         let mut matrix: Vec<Vec<i64>> = vec![vec![0; self.verts.len()]; self.verts.len()];
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, weight) in verts_b.iter() {
-                matrix[vert_a][*vert_b] = *weight;
+            for &(vert_b, weight) in verts_b.iter() {
+                matrix[vert_a][vert_b] = weight;
             }
         }
 
@@ -58,8 +83,8 @@ impl Graph {
         let mut matrix: Vec<Vec<i64>> = vec![vec![0; self.verts.len()]; self.verts.len()];
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, _) in verts_b.iter() {
-                matrix[vert_a][*vert_b] = 1;
+            for &(vert_b, _) in verts_b.iter() {
+                matrix[vert_a][vert_b] = 1;
             }
         }
 
@@ -72,9 +97,9 @@ impl Graph {
         let mut matrix: Vec<Vec<i64>> = vec![vec![0; self.verts.len()]; self.verts.len()];
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, weight) in verts_b.iter() {
-                matrix[vert_a][*vert_b] = *weight;
-                matrix[*vert_b][vert_a] = *weight;
+            for &(vert_b, weight) in verts_b.iter() {
+                matrix[vert_a][vert_b] = weight;
+                matrix[vert_b][vert_a] = weight;
             }
         }
 
@@ -87,9 +112,9 @@ impl Graph {
         let mut matrix: Vec<Vec<i64>> = vec![vec![0; self.verts.len()]; self.verts.len()];
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, _) in verts_b.iter() {
-                matrix[vert_a][*vert_b] = 1;
-                matrix[*vert_b][vert_a] = 1;
+            for &(vert_b, _) in verts_b.iter() {
+                matrix[vert_a][vert_b] = 1;
+                matrix[vert_b][vert_a] = 1;
             }
         }
 
@@ -120,9 +145,9 @@ impl Graph {
         let mut matrix: Vec<Vec<i64>> = vec![vec![0; self.verts.len()]; self.verts.len()];
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, _) in verts_b.iter() {
-                matrix[vert_a][*vert_b] = 1;
-                matrix[*vert_b][vert_a] = -1;
+            for &(vert_b, _) in verts_b.iter() {
+                matrix[vert_a][vert_b] = 1;
+                matrix[vert_b][vert_a] = -1;
             }
         }
 
@@ -145,8 +170,8 @@ impl Graph {
         let mut matrix: Vec<(usize, usize, i64)> = Vec::new();
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, weight) in verts_b.iter() {
-                matrix.push((vert_a, *vert_b, *weight));
+            for &(vert_b, weight) in verts_b.iter() {
+                matrix.push((vert_a, vert_b, weight));
             }
         }
 
@@ -159,8 +184,8 @@ impl Graph {
         let mut matrix: Vec<(usize, usize)> = Vec::new();
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, _) in verts_b.iter() {
-                matrix.push((vert_a, *vert_b));
+            for &(vert_b, _) in verts_b.iter() {
+                matrix.push((vert_a, vert_b));
             }
         }
 
@@ -173,8 +198,8 @@ impl Graph {
         let mut matrix: Vec<Vec<usize>> = vec![Vec::new(); self.verts.len()];
 
         for (vert_a, verts_b) in self.verts.iter().enumerate() {
-            for (vert_b, _) in verts_b.iter() {
-                matrix[vert_a].push(*vert_b);
+            for &(vert_b, _) in verts_b.iter() {
+                matrix[vert_a].push(vert_b);
             }
         }
 
@@ -233,20 +258,98 @@ impl Graph {
     pub fn print_verts(
         &self,
     ) {
-        if self.is_weighted {
-            for sub_mtx in self.verts.iter() {
-                for (vert_b, weight) in sub_mtx.iter() {
+        for sub_mtx in self.verts.iter() {
+            for (vert_b, weight) in sub_mtx.iter() {
+                if self.is_weighted {
                     print!("{} {}; ", vert_b, weight);
-                }
-                println!();
-            }
-        } else {
-            for sub_mtx in self.verts.iter() {
-                for (vert_b, _) in sub_mtx.iter() {
+                } else {
                     print!("{} ", vert_b);
                 }
                 println!();
             }
         }
+    }
+
+    pub fn dfs(
+        &self,
+        key: usize,
+    ) -> (bool, i64, Vec<usize>) {
+        let size: usize = self.verts.len();
+        let mut visited: Vec<bool> = vec![false; size];
+        let mut level: usize = 0;
+        let mut weight: i64 = 0;
+        let mut path: Vec<usize> = Vec::with_capacity(size);
+
+        self.dfs_internal(
+            &mut level,
+            key,
+            &mut path,
+            &mut weight,
+            &mut visited,
+        );
+
+        let is_accepted: bool = level == size;
+
+        (is_accepted, weight, path)
+    }
+
+    fn dfs_internal(
+        &self,
+        level: &mut usize,
+        vert_a: usize,
+        path: &mut Vec<usize>,
+        result: &mut i64,
+        visited: &mut Vec<bool>,
+    ) {
+        visited[vert_a] = true;
+
+        path.push(vert_a);
+
+        *level += 1;
+
+        for &(vert_b, weight) in self.verts[vert_a].iter() {
+            if !visited[vert_b] {
+                *result += weight;
+                self.dfs_internal(
+                    level,
+                    vert_b,
+                    path,
+                    result,
+                    visited,
+                )
+            }
+        }
+    }
+
+    pub fn bfs(
+        &self,
+        key: usize,
+    ) -> (bool, i64, Vec<usize>) {
+        let len = self.verts.len();
+        let mut visited: Vec<bool> = vec![false; len];
+        let mut weight: i64 = 0;
+        let mut path: Vec<usize> = Vec::with_capacity(len);
+
+        visited[key] = true;
+        path.push(key);
+
+        let mut head: usize = 0;
+
+        while head < path.len() {
+            let vert_a = path[head];
+            head += 1;
+
+            for &(vert_b, edge_weight) in &self.verts[vert_a] {
+                if !visited[vert_b] {
+                    visited[vert_b] = true;
+                    weight += edge_weight;
+                    path.push(vert_b);
+                }
+            }
+        }
+
+        let is_accepted: bool = head == len;
+
+        (is_accepted, weight, path)
     }
 }
