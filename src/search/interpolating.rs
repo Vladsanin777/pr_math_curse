@@ -7,7 +7,7 @@ pub trait Interpolating<T> {
 
 impl<T> Interpolating<T> for [T]
 where
-    T: Copy + PartialOrd + Into<f64>,
+    T: Copy + Ord + Into<i128>,
 {
     fn interpolating_search(
         &self,
@@ -19,39 +19,32 @@ where
 
         let mut low: usize = 0;
         let mut high: usize = self.len() - 1;
-        let key_f = key.into();
+        let key_val: i128 = key.into();
 
-        loop {
-            if low > high
-                && key > self[low]
-                    && key > self[high] {
-                break None
-            }
-
+        while low <= high && key >= self[low] && key <= self[high] {
             if self[low] == self[high] {
-                break if self[low] == key { Some(low) } else { None }
+                return if self[low] == key { Some(low) } else { None };
             }
 
-            let low_f = self[low].into();
-            let high_f = self[high].into();
+            let low_val: i128 = self[low].into();
+            let high_val: i128 = self[high].into();
 
-            let pos = low as f64
-                + ((key_f - low_f)
-                    / (high_f - low_f))
-                * ((high - low) as f64);
-
+            let pos = low as i128
+                + ((key_val - low_val) * (high - low) as i128) / (high_val - low_val);
             let middle = pos as usize;
 
             if self[middle] == key {
-                break Some(middle)
+                return Some(middle);
             } else if self[middle] < key {
                 low = middle + 1;
             } else {
                 if middle == 0 {
-                    break None
+                    return None;
                 }
                 high = middle - 1;
             }
         }
+
+        None
     }
 }
