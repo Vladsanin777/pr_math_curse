@@ -1,3 +1,6 @@
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 pub struct Graph {
     verts: Vec<Vec<(usize, i64)>>,
     is_oriented: bool,
@@ -397,5 +400,53 @@ impl Graph {
         } else {
             None
         }
+    }
+
+    pub fn dijkstra(
+        &self,
+        start: usize,
+        target: usize
+    ) -> Option<(Vec<usize>, i64)> {
+        let len = self.verts.len();
+        let mut dist = vec![i64::MAX; len];
+        let mut parent = vec![None; len];
+        let mut heap = BinaryHeap::new();
+
+        dist[start] = 0;
+        heap.push(Reverse((0, start)));
+
+        while let Some(Reverse((cost, src_vert))) = heap.pop() {
+            if src_vert == target {
+                break;
+            }
+
+            if cost > dist[src_vert] {
+                continue;
+            }
+
+            for &(dst_vert, edge_weight) in &self.verts[src_vert] {
+                let next_cost = cost.saturating_add(edge_weight);
+
+                if next_cost < dist[dst_vert] {
+                    dist[dst_vert] = next_cost;
+                    parent[dst_vert] = Some(src_vert);
+                    heap.push(Reverse((next_cost, dst_vert)));
+                }
+            }
+        }
+
+        if dist[target] == i64::MAX {
+            return None;
+        }
+
+        let mut path = Vec::new();
+        let mut cur = Some(target);
+        while let Some(node) = cur {
+            path.push(node);
+            cur = parent[node];
+        }
+        path.reverse();
+
+        Some((path, dist[target]))
     }
 }
