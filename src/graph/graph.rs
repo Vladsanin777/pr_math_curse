@@ -607,4 +607,98 @@ impl Graph {
             None
         }
     }
+
+    pub fn kuhn(&self) -> Option<Vec<(usize, usize)>> {
+        let len = self.verts.len();
+        if len == 0 {
+            return Some(Vec::new());
+        }
+
+        let mut color = vec![None; len];
+        let mut bfs_vec = Vec::with_capacity(len);
+
+        for start in 0..len {
+            if color[start].is_some() {
+                continue;
+            }
+
+            color[start] = Some(0u8);
+            bfs_vec.clear();
+            bfs_vec.push(start);
+            let mut head = 0;
+
+            while head < bfs_vec.len() {
+                let src_vert = bfs_vec[head];
+                head += 1;
+                let clr = color[src_vert].unwrap();
+
+                for &(dst_vert, _) in &self.verts[src_vert] {
+                    match color[dst_vert] {
+                        None => {
+                            color[dst_vert] = Some(1 - clr);
+                            bfs_vec.push(dst_vert);
+                        }
+                        Some(dst_clr) if dst_clr == clr => return None,
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        let mut match_to: Vec<Option<usize>> = vec![None; len];
+        let mut used = vec![false; len];
+        let mut stack: Vec<(usize, usize)> = Vec::with_capacity(len);
+        let mut parent: Vec<Option<usize>> = vec![None; len];
+
+        for start_src in 0..len {
+            if color[start_src] != Some(0) {
+                continue;
+            }
+
+            used.fill(false);
+            stack.clear();
+
+            used[start_src] = true;
+            stack.push((start_src, 0));
+
+            while let Some(&mut (src_vert, ref mut edge_idx)) = stack.last_mut() {
+                if *edge_idx < self.verts[src_vert].len() {
+                    let (dst_vert, _) = self.verts[src_vert][*edge_idx];
+                    *edge_idx += 1;
+
+                    match match_to[dst_vert] {
+                        None => {
+                            parent[dst_vert] = Some(src_vert);
+                            let mut cur_dst = Some(dst_vert);
+                            while let Some(idx_dst) = cur_dst {
+                                let prev_src = parent[idx_dst].unwrap();
+                                let next_dst = match_to.iter().position(|&tmp| tmp == Some(prev_src));
+                                match_to[idx_dst] = Some(prev_src);
+                                cur_dst = next_dst;
+                            }
+                            break;
+                        }
+                        Some(next_src) => {
+                            if !used[next_src] {
+                                used[next_src] = true;
+                                parent[dst_vert] = Some(src);
+                                stack.push((next_src, 0));
+                            }
+                        }
+                    }
+                } else {
+                    stack.pop();
+                }
+            }
+        }
+
+        let mut pairs = Vec::new();
+        for (dst_vert, &matched_src) in match_to.iter().enumerate() {
+            if let Some(src_vert) = matched_src {
+                pairs.push((src_vert, dst_vert));
+            }
+        }
+
+        Some(pairs)
+    }
 }
