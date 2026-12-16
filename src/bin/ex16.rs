@@ -28,21 +28,19 @@ fn main() -> ExitCode {
         true
     );
 
-    let (is_accepted, weight, path) = graph.dfs(key);
-
-    if is_accepted {
+    if let Some((path, weight)) = graph.dfs(key) {
         println!("Accepted");
+
+        println!("weight: {}", weight);
+
+        for item in path.iter() {
+            print!("{} -> ", item);
+        }
+
+        println!("END");
     } else {
         println!("Failed!!!");
     }
-
-    println!("weight: {}", weight);
-
-    for item in path.iter() {
-        print!("{} -> ", item);
-    }
-
-    println!("END");
 
     ExitCode::SUCCESS
 }

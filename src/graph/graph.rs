@@ -273,7 +273,7 @@ impl Graph {
     pub fn dfs(
         &self,
         key: usize,
-    ) -> (bool, i64, Vec<usize>) {
+    ) -> Option<(Vec<usize>, i64)> {
         let size: usize = self.verts.len();
         let mut visited: Vec<bool> = vec![false; size];
         let mut level: usize = 0;
@@ -288,9 +288,11 @@ impl Graph {
             &mut visited,
         );
 
-        let is_accepted: bool = level == size;
-
-        (is_accepted, weight, path)
+        if level == size {
+            Some((path, weight))
+        } else {
+            None
+        }
     }
 
     fn dfs_internal(
@@ -298,7 +300,7 @@ impl Graph {
         level: &mut usize,
         vert_a: usize,
         path: &mut Vec<usize>,
-        result: &mut i64,
+        weight: &mut i64,
         visited: &mut Vec<bool>,
     ) {
         visited[vert_a] = true;
@@ -307,14 +309,14 @@ impl Graph {
 
         *level += 1;
 
-        for &(vert_b, weight) in self.verts[vert_a].iter() {
+        for &(vert_b, edge_weight) in self.verts[vert_a].iter() {
             if !visited[vert_b] {
-                *result += weight;
+                *weight += edge_weight;
                 self.dfs_internal(
                     level,
                     vert_b,
                     path,
-                    result,
+                    weight,
                     visited,
                 )
             }
@@ -324,7 +326,7 @@ impl Graph {
     pub fn bfs(
         &self,
         key: usize,
-    ) -> (bool, i64, Vec<usize>) {
+    ) -> Option<(Vec<usize>, i64)> {
         let len = self.verts.len();
         let mut visited: Vec<bool> = vec![false; len];
         let mut weight: i64 = 0;
@@ -348,8 +350,52 @@ impl Graph {
             }
         }
 
-        let is_accepted: bool = head == len;
+        if head == len {
+            Some((path, weight))
+        } else {
+            None
+        }
+    }
 
-        (is_accepted, weight, path)
+    pub fn topo_sort(
+        &self,
+    ) -> Option<(Vec<usize>, i64)> {
+        let len = self.verts.len();
+        let mut in_degree = vec![0usize; len];
+        let mut path = Vec::with_capacity(len);
+        let mut weight: i64 = 0;
+
+        for edges in &self.verts {
+            for &(vert_b, _) in edges {
+                in_degree[vert_b] += 1;
+            }
+        }
+
+        for (vert, &deg) in in_degree.iter().enumerate() {
+            if deg == 0 {
+                path.push(vert);
+            }
+        }
+
+        let mut head: usize = 0;
+
+        while head < path.len() {
+            let vert_a = path[head];
+            head += 1;
+
+            for &(vert_b, weight_edge) in &self.verts[vert_a] {
+                in_degree[vert_b] -= 1;
+                if in_degree[vert_b] == 0 {
+                    weight += weight_edge;
+                    path.push(vert_b);
+                }
+            }
+        }
+
+        if path.len() == len {
+            Some((path, weight))
+        } else {
+            None
+        }
     }
 }
