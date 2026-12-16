@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+use crate::graph::Dsu;
 
 pub struct Graph {
     verts: Vec<Vec<(usize, i64)>>,
@@ -488,5 +489,63 @@ impl Graph {
         }
 
         dist
+    }
+
+    pub fn kruskal(
+        &self,
+    ) -> Option<(Graph, i64)> {
+        let len = self.verts.len();
+
+        let mut mst_graph = Self::new(
+            len,
+            self.is_oriented,
+            self.is_weighted
+        );
+
+        if len == 0 {
+            return Some((mst_graph, 0));
+        }
+
+        let mut edges = Vec::new();
+
+        for (src_vert, adj) in self.verts.iter().enumerate() {
+            for &(dst_vert, weight) in adj {
+                if self.is_oriented {
+                    if src_vert != dst_vert {
+                        edges.push((weight, src_vert, dst_vert));
+                    }
+                } else if src_vert < dst_vert {
+                    edges.push((weight, src_vert, dst_vert));
+                }
+            }
+        }
+
+        edges.sort_unstable_by_key(|&(weight, _, _)| weight);
+
+        let mut dsu = Dsu::new(len);
+        let mut edges_added = 0;
+        let mut total_weight: i64 = 0;
+
+        for (weight, src_vert, dst_vert) in edges {
+            if dsu.union(src_vert, dst_vert) {
+                mst_graph.verts[src_vert].push((dst_vert, weight));
+                if !self.is_oriented {
+                    mst_graph.verts[dst_vert].push((src_vert, weight));
+                }
+
+                total_weight += weight;
+                edges_added += 1;
+
+                if edges_added == len - 1 {
+                    break;
+                }
+            }
+        }
+
+        if edges_added == len - 1 {
+            Some((mst_graph, total_weight))
+        } else {
+            None
+        }
     }
 }

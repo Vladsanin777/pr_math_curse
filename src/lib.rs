@@ -53,4 +53,7 @@ pub use sqrt_decomposition::SqrtDecomposition;
 pub mod graph {
     pub mod graph;
     pub use graph::Graph;
+
+    pub mod dsu;
+    pub use dsu::Dsu;
 }
