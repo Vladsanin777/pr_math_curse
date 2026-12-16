@@ -449,4 +449,44 @@ impl Graph {
 
         Some((path, dist[target]))
     }
+
+    pub fn floyd_warshall(
+        &self
+    ) -> Vec<Vec<i64>> {
+        let len = self.verts.len();
+        let mut dist = vec![vec![i64::MAX; len]; len];
+
+        for i in 0..len {
+            dist[i][i] = 0;
+        }
+
+        for (src_vert, edges) in self.verts.iter().enumerate() {
+            for &(dst_vert, edge_weight) in edges {
+                if edge_weight < dist[src_vert][dst_vert] {
+                    dist[src_vert][dst_vert] = edge_weight;
+                }
+            }
+        }
+
+        for inter in 0..len {
+            for src_vert in 0..len {
+                if dist[src_vert][inter] == i64::MAX {
+                    continue;
+                }
+                for dst_vert in 0..len {
+                    if dist[inter][dst_vert] == i64::MAX {
+                        continue;
+                    }
+
+                    let through_inter = dist[src_vert][inter].saturating_add(dist[inter][dst_vert]);
+
+                    if through_inter < dist[src_vert][dst_vert] {
+                        dist[src_vert][dst_vert] = through_inter;
+                    }
+                }
+            }
+        }
+
+        dist
+    }
 }
