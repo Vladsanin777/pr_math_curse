@@ -548,4 +548,63 @@ impl Graph {
             None
         }
     }
+
+    pub fn prim(&self) -> Option<(Graph, i64)> {
+        let len = self.verts.len();
+
+        let mut mst_graph = Self::new(
+            len,
+            self.is_oriented,
+            self.is_weighted,
+        );
+
+        if len == 0 {
+            return Some((mst_graph, 0));
+        }
+
+        let mut visited = vec![false; len];
+        let mut heap = BinaryHeap::new();
+
+        visited[0] = true;
+        let mut visited_count = 1;
+
+        for &(dst_vert, weight) in &self.verts[0] {
+            if dst_vert != 0 {
+                heap.push(Reverse((weight, 0, dst_vert)));
+            }
+        }
+
+        let mut total_weight: i64 = 0;
+
+        while let Some(Reverse((weight, src_vert, dst_vert))) = heap.pop() {
+            if visited[dst_vert] {
+                continue;
+            }
+
+            visited[dst_vert] = true;
+            visited_count += 1;
+            total_weight += weight;
+
+            mst_graph.verts[src_vert].push((dst_vert, weight));
+            if !self.is_oriented {
+                mst_graph.verts[dst_vert].push((src_vert, weight));
+            }
+
+            if visited_count == len {
+                break;
+            }
+
+            for &(next_vert, next_weight) in &self.verts[dst_vert] {
+                if !visited[next_vert] {
+                    heap.push(Reverse((next_weight, dst_vert, next_vert)));
+                }
+            }
+        }
+
+        if visited_count == len {
+            Some((mst_graph, total_weight))
+        } else {
+            None
+        }
+    }
 }
