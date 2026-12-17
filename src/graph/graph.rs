@@ -681,7 +681,7 @@ impl Graph {
                         Some(next_src) => {
                             if !used[next_src] {
                                 used[next_src] = true;
-                                parent[dst_vert] = Some(src);
+                                parent[dst_vert] = Some(src_vert);
                                 stack.push((next_src, 0));
                             }
                         }
